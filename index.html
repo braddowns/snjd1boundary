@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SNJ Cal Ripken District 1 — Territory &amp; Population Dashboard</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            navy: {
+              800: '#1E293B',
+              900: '#0F172A',
+              950: '#090D16'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    html, body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F1F5F9;
+      color: #0F172A;
+      overflow-x: hidden;
+    }
+    #districtMap {
+      width: 100%;
+      height: 62vh;
+      min-height: 540px;
+      z-index: 1;
+      background-color: #f5f3ed;
+    }
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+    }
+    /* Custom slim scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 99px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP COMMAND HEADER -->
+  <header class="bg-navy-900 text-white border-b border-slate-800 sticky top-0 z-40 shadow-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center shadow-inner shrink-0">
+          <i class="fa-solid fa-baseball text-white text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight">
+              SNJ Cal Ripken District 1
+            </h1>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-red-600/20 text-red-300 border border-red-500/30">
+              Commissioner Portal
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">
+            Chartered League Boundaries, Shared Zones &amp; 2020 U.S. Census Recruiting Population Analysis
+          </p>
+        </div>
+      </div>
+
+      <!-- Header Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Core vs Total Reach Toggle -->
+        <div class="bg-slate-800/90 p-1 rounded-lg border border-slate-700 flex items-center">
+          <button id="btnModeCore" onclick="setPopulationMode('core')" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-navy-900 shadow-sm transition-all">
+            Core / Home Base
+          </button>
+          <button id="btnModeReach" onclick="setPopulationMode('reach')" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition-all">
+            Total Reach (+Overlaps)
+          </button>
+        </div>
+
+        <button onclick="openExternalTabPreview()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all" title="Opens outside preview sandbox so CARTO Voyager street tiles load directly">
+          <i class="fa-solid fa-up-right-from-square"></i>
+          <span>Open Full Street Map</span>
+        </button>
+
+        <button onclick="downloadStandaloneHTML()" class="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all" title="Save self-contained HTML file to share or host">
+          <i class="fa-solid fa-download"></i>
+          <span>Download Map HTML</span>
+        </button>
+
+        <button onclick="exportDistrictCSV()" class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all">
+          <i class="fa-solid fa-file-csv"></i>
+          <span>Export CSV</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+
+    <!-- KPI SUMMARY STRIP -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Chartered Leagues</span>
+          <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <i class="fa-solid fa-shield-halved text-sm"></i>
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-navy-900 mt-1">10 Leagues</div>
+        <div class="text-xs text-slate-500 mt-0.5">4 Counties (Mercer, Monmouth, Burl., Ocean)</div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Deduplicated Core Pop.</span>
+          <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i class="fa-solid fa-users text-sm"></i>
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-navy-900 mt-1">496,319</div>
+        <div class="text-xs text-slate-500 mt-0.5">2020 Census primary District 1 base</div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Gross Reach (+LL Overlaps)</span>
+          <span class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+            <i class="fa-solid fa-diagram-project text-sm"></i>
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-navy-900 mt-1">646,851</div>
+        <div class="text-xs text-slate-500 mt-0.5">Includes shared LL recruiting towns</div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Mapped Feeder Schools</span>
+          <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <i class="fa-solid fa-school text-sm"></i>
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-navy-900 mt-1">72 Schools</div>
+        <div class="text-xs text-slate-500 mt-0.5">Reconciled from Sheet1 CSV directory</div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE MAP + LEAGUE ROSTER GRID -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- LEFT SIDEBAR: LEAGUE SELECTOR -->
+      <aside class="lg:col-span-4 xl:col-span-3 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-navy-900 uppercase tracking-wider">District 1 Leagues</h2>
+          <button onclick="resetMapBounds()" class="text-xs font-semibold text-blue-600 hover:text-blue-700">
+            Reset View
+          </button>
+        </div>
+        <p class="text-xs text-slate-500 -mt-1">
+          Select a league to isolate its carved-out territory, shared borders, and school feeders.
+        </p>
+
+        <div id="leagueListContainer" class="space-y-2 max-h-[540px] overflow-y-auto pr-1">
+          <!-- Populated dynamically by renderLeagueList() -->
+        </div>
+      </aside>
+
+      <!-- RIGHT MAIN COLUMN: MAP + INSPECTOR -->
+      <div class="lg:col-span-8 xl:col-span-9 space-y-5">
+
+        <!-- MAP CARD -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <!-- Map Toolbar -->
+          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4">
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="toggleCoreLayer" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500" />
+                <span>Core Boundaries</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="toggleOverlapLayer" type="checkbox" checked class="rounded text-purple-600 focus:ring-purple-500" />
+                <span>Shared / LL Overlaps</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="toggleSchoolsLayer" type="checkbox" class="rounded text-violet-600 focus:ring-violet-500" />
+                <span>Feeder Schools</span>
+              </label>
+            </div>
+
+            <!-- Basemap Switcher -->
+            <div class="flex items-center gap-1 bg-slate-200/80 p-1 rounded-lg">
+              <button id="btnBasemapVoyager" onclick="setBasemapStyle('voyager')" class="px-2 py-1 text-[11px] font-semibold rounded bg-navy-900 text-white shadow-sm transition-all">
+                CARTO Street
+              </button>
+              <button id="btnBasemapPositron" onclick="setBasemapStyle('positron')" class="px-2 py-1 text-[11px] font-semibold rounded text-slate-600 hover:bg-white transition-all">
+                Positron Light
+              </button>
+              <button id="btnBasemapVector" onclick="setBasemapStyle('vector')" class="px-2 py-1 text-[11px] font-semibold rounded text-slate-600 hover:bg-white transition-all">
+                NJ Vector Atlas
+              </button>
+            </div>
+          </div>
+
+          <!-- Leaflet Map Container -->
+          <div class="relative w-full">
+            <div id="districtMap"></div>
+          </div>
+
+          <!-- Map Legend Footer -->
+          <div class="px-4 py-2.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <div class="flex flex-wrap items-center gap-4">
+              <span class="inline-flex items-center gap-1.5 font-medium">
+                <span class="w-3.5 h-3.5 rounded bg-blue-600/25 border-2 border-blue-600 inline-block"></span>
+                Solid Border = Primary / Co-Chartered Territory
+              </span>
+              <span class="inline-flex items-center gap-1.5 font-medium">
+                <span class="w-3.5 h-3.5 rounded bg-purple-600/10 border-2 border-dashed border-purple-600 inline-block"></span>
+                Dashed Border = Shared / Little League Overlap Reach
+              </span>
+            </div>
+            <span class="text-slate-400">Click any territory polygon or pill badge for full roster</span>
+          </div>
+        </div>
+
+        <!-- SELECTED LEAGUE DETAIL INSPECTOR -->
+        <div id="detailPanelContent" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+          <!-- Populated dynamically by renderDetailPanel() -->
+        </div>
+      </div>
+    </section>
+
+    <!-- POPULATION COMPARISON CHART + GOVERNANCE NOTES -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-extrabold text-navy-900">League Population Comparison (2020 U.S. Census)</h2>
+            <p class="text-xs text-slate-500">Core / Home Charter base vs. additional Shared &amp; Little League overlap reach (click any bar to isolate)</p>
+          </div>
+        </div>
+        <div class="h-72 w-full">
+          <canvas id="populationChart"></canvas>
+        </div>
+      </div>
+
+      <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between space-y-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800">
+            Boundary Governance Notes
+          </span>
+          <h3 class="text-base font-extrabold text-navy-900 mt-2">Key Shared &amp; Overlap Rules</h3>
+          <ul class="mt-3 space-y-2.5 text-xs text-slate-600 leading-relaxed">
+            <li class="flex items-start gap-2">
+              <i class="fa-solid fa-circle-check text-blue-600 mt-0.5"></i>
+              <span><strong>Allentown / Upper Freehold &amp; Millstone:</strong> Both leagues share recruiting access to <strong>East Windsor (Little League)</strong> and <strong>Hightstown</strong>.</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <i class="fa-solid fa-circle-check text-red-600 mt-0.5"></i>
+              <span><strong>Yardville &amp; Grooveville (Hamilton):</strong> Shared across <strong>Allentown / Upper Freehold</strong>, <strong>Hamilton Little Lads</strong>, and <strong>HTRBA</strong>.</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <i class="fa-solid fa-circle-check text-emerald-600 mt-0.5"></i>
+              <span><strong>Hamilton Twp &amp; Trenton Co-Charters:</strong> Hamilton Little Lads &amp; HTRBA co-charter Hamilton Twp (92,297); North Trenton &amp; Trenton Knights co-charter Trenton (90,871).</span>
+            </li>
+            <li class="flex items-start gap-2">
+              <i class="fa-solid fa-circle-check text-amber-600 mt-0.5"></i>
+              <span><strong>Cookstown &amp; Air Force Base (JBMDL):</strong> Shared jointly between <strong>New Egypt</strong> and <strong>Northern Burlington</strong>.</span>
+            </li>
+          </ul>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500">
+          <strong>Tip for Sharing:</strong> Click <strong>Download Map HTML</strong> in the top header and drag the file onto <em>app.netlify.com/drop</em> or <em>tiiny.host</em> to share a live link with all 10 league presidents.
+        </div>
+      </div>
+    </section>
+
+    <!-- MASTER DIRECTORY TABLE -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-navy-900">Master District 1 Town &amp; Elementary School Directory</h2>
+          <p class="text-xs text-slate-500">Complete town-by-town and school-by-school breakdown from SNJ District 1 Boundaries CSV</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass text-slate-400 text-xs absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input
+              id="directorySearch"
+              oninput="renderDirectoryTable()"
+              type="text"
+              placeholder="Search town, school, or league..."
+              class="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 w-56"
+            />
+          </div>
+
+          <select id="directoryLeagueFilter" onchange="renderDirectoryTable()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="ALL">All 10 Leagues</option>
+          </select>
+
+          <select id="directoryStatusFilter" onchange="renderDirectoryTable()" class="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="ALL">All Classifications</option>
+            <option value="Exclusive">Exclusive</option>
+            <option value="Shared">Shared (D1)</option>
+            <option value="LL Overlap">LL Overlap</option>
+            <option value="Regional">Regional Feeder</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <th class="py-3 px-4">League</th>
+              <th class="py-3 px-4">Municipality / Recruiting Zone</th>
+              <th class="py-3 px-4 text-right">2020 Census Pop.</th>
+              <th class="py-3 px-4">Classification</th>
+              <th class="py-3 px-4">Elementary Schools / Regional Feeders</th>
+            </tr>
+          </thead>
+          <tbody id="directoryTableBody" class="divide-y divide-slate-100">
+            <!-- Populated dynamically by renderDirectoryTable() -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-navy-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 text-xs font-medium transition-all duration-300 translate-y-2 opacity-0">
+    <div class="flex items-center gap-2.5">
+      <i class="fa-solid fa-circle-info text-blue-400 text-sm"></i>
+      <span id="toastText"></span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MASTER DISTRICT 1 DATASET (100% RECONCILED WITH SNJ District 1 Boundaries - Sheet1.csv)
+    // =========================================================================
+    const DISTRICT_LEAGUES = [
+      {
+        id: 'allentown-uf',
+        name: 'Allentown / Upper Freehold',
+        shortName: 'Allentown / UF',
+        color: '#2563EB',
+        statusType: 'Exclusive + Overlaps',
+        corePop: 9007,
+        reachPop: 70499,
+        coreLabel: 'Allentown, Cream Ridge & Imlaystown',
+        summary: 'Anchored by Allentown Borough (1,734) and Upper Freehold Township / Cream Ridge / Imlaystown (7,273). Shares Yardville & Grooveville (Hamilton) with Hamilton Little Lads & HTRBA, shares East Windsor (Little League) & Hightstown with Millstone, plus a small border section of Robbinsville.',
+        center: [40.176, -74.565],
+        zoom: 11,
+        towns: [
+          { name: 'Allentown', pop: 1734, status: 'Exclusive', note: 'Allentown Borough exclusive charter', schools: ['Newell'] },
+          { name: 'Cream Ridge & Imlaystown (Upper Freehold Twp)', pop: 7273, status: 'Exclusive', note: 'Upper Freehold Township exclusive charter', schools: ['Newell'] },
+          { name: 'Yardville & Grooveville, Hamilton', pop: 10071, status: 'Shared', note: 'Shared with Hamilton Little Lads & HTRBA (Yardville CDP 6,965 + Groveville CDP 3,106)', schools: ['Yardville Elementary'] },
+          { name: 'East Windsor (Little League)', pop: 30045, status: 'Shared', note: 'Shared with Millstone (Little League overlap)', schools: ['Ethel McKnight (EW)', 'Perry Drew (EW)'] },
+          { name: 'Hightstown', pop: 5900, status: 'Shared', note: 'Shared with Millstone (Little League overlap)', schools: ['Walter Black (Hightstown)', 'Grace Rogers (Hightstown)'] },
+          { name: 'Robbinsville (small section)', pop: 15476, status: 'LL Overlap', note: 'Small border section; full Robbinsville Twp pop 15,476', schools: ['Newell / Border Feeder'] }
+        ],
+        allSchools: ['Newell', 'Ethel McKnight (EW)', 'Perry Drew (EW)', 'Walter Black (Hightstown)', 'Grace Rogers (Hightstown)', 'Yardville Elementary'],
+        corePolygon: [
+          [40.219, -74.614], [40.224, -74.578], [40.216, -74.538], [40.202, -74.508],
+          [40.184, -74.492], [40.156, -74.496], [40.134, -74.512], [40.122, -74.548],
+          [40.130, -74.588], [40.152, -74.622], [40.186, -74.628]
+        ],
+        overlapPolygon: [
+          [40.296, -74.588], [40.298, -74.535], [40.288, -74.496], [40.242, -74.490],
+          [40.216, -74.538], [40.198, -74.618], [40.194, -74.672], [40.228, -74.666],
+          [40.242, -74.614]
+        ],
+        schoolMarkers: [
+          { name: 'Newell Elementary', coords: [40.1785, -74.5762] },
+          { name: 'Yardville Elementary', coords: [40.1852, -74.6725] }
+        ]
+      },
+      {
+        id: 'millstone',
+        name: 'Millstone',
+        shortName: 'Millstone',
+        color: '#059669',
+        statusType: 'Exclusive + Overlaps',
+        corePop: 11184,
+        reachPop: 95036,
+        coreLabel: 'Millstone & Roosevelt',
+        summary: 'Exclusive base in Millstone Township (10,376) and Roosevelt Borough (808). Shares East Windsor (Little League) and Hightstown with Allentown / Upper Freehold, plus recruiting overlap into Freehold Borough and Freehold Township.',
+        center: [40.215, -74.415],
+        zoom: 11,
+        towns: [
+          { name: 'Millstone', pop: 10376, status: 'Exclusive', note: 'Millstone Township exclusive charter', schools: ['Millstone Elementary'] },
+          { name: 'Roosevelt', pop: 808, status: 'Exclusive', note: 'Roosevelt Borough exclusive charter', schools: ['Roosevelt Public School'] },
+          { name: 'East Windsor (Little League)', pop: 30045, status: 'Shared', note: 'Shared with Allentown / Upper Freehold (Little League overlap)', schools: ['Ethel McKnight (EW)', 'Perry Drew (EW)'] },
+          { name: 'Hightstown', pop: 5900, status: 'Shared', note: 'Shared with Allentown / Upper Freehold (Little League overlap)', schools: ['Walter Black (Hightstown)', 'Grace Rogers (Hightstown)'] },
+          { name: 'Freehold Borough', pop: 12538, status: 'LL Overlap', note: 'Eastern recruiting overlap', schools: ['Freehold Borough Feeder Schools'] },
+          { name: 'Freehold Township', pop: 35369, status: 'LL Overlap', note: 'Eastern recruiting overlap', schools: ['Freehold Township Feeder Schools'] }
+        ],
+        allSchools: ['Millstone Elementary', 'Roosevelt Public School', 'Ethel McKnight (EW)', 'Perry Drew (EW)', 'Walter Black (Hightstown)', 'Grace Rogers (Hightstown)'],
+        corePolygon: [
+          [40.264, -74.488], [40.260, -74.432], [40.252, -74.374], [40.214, -74.366],
+          [40.178, -74.376], [40.156, -74.426], [40.172, -74.478], [40.216, -74.496]
+        ],
+        overlapPolygon: [
+          [40.298, -74.496], [40.296, -74.355], [40.288, -74.262], [40.228, -74.258],
+          [40.194, -74.285], [40.208, -74.366], [40.252, -74.374], [40.264, -74.488]
+        ],
+        schoolMarkers: [
+          { name: 'Millstone Elementary', coords: [40.2155, -74.4281] },
+          { name: 'Roosevelt Public School', coords: [40.2228, -74.4735] },
+          { name: 'Ethel McKnight (EW)', coords: [40.2642, -74.5390] },
+          { name: 'Walter Black (Hightstown)', coords: [40.2731, -74.5255] }
+        ]
+      },
+      {
+        id: 'new-egypt',
+        name: 'New Egypt',
+        shortName: 'New Egypt',
+        color: '#D97706',
+        statusType: 'Exclusive + Base Shared',
+        corePop: 8072,
+        reachPop: 21202,
+        coreLabel: 'New Egypt (Plumsted Twp)',
+        summary: 'Anchored in New Egypt / Plumsted Township (8,072), sharing Cookstown (~2,100) and Air Force Base / JBMDL (4,522 McGuire CDP / 11,030 combined McGuire+Dix) with Northern Burlington.',
+        center: [40.065, -74.515],
+        zoom: 11,
+        towns: [
+          { name: 'New Egypt (Plumsted Township)', pop: 8072, status: 'Exclusive', note: 'Includes New Egypt CDP (2,357)', schools: ['Dr. Gerald H. Woehr'] },
+          { name: 'Cookstown (shared with NB)', pop: 2100, status: 'Shared', note: 'Shared with Northern Burlington', schools: ['C. B. Lamb School', 'Upper Elementary'] },
+          { name: 'Air Force Base (shared with NB)', pop: 11030, status: 'Shared', note: 'JBMDL shared with Northern Burlington (4,522 McGuire CDP / 11,030 McGuire+Dix)', schools: ['Endeavour Elementary'] }
+        ],
+        allSchools: ['Dr. Gerald H. Woehr', 'Endeavour Elementary', 'C. B. Lamb School', 'Upper Elementary'],
+        corePolygon: [
+          [40.130, -74.548], [40.122, -74.492], [40.104, -74.452], [40.058, -74.442],
+          [40.022, -74.458], [40.014, -74.518], [40.036, -74.552], [40.082, -74.568]
+        ],
+        overlapPolygon: [
+          [40.082, -74.568], [40.078, -74.616], [40.038, -74.624], [40.004, -74.612],
+          [40.008, -74.545], [40.036, -74.552]
+        ],
+        schoolMarkers: [
+          { name: 'Dr. Gerald H. Woehr', coords: [40.0684, -74.5282] },
+          { name: 'Endeavour Elementary', coords: [40.0435, -74.5855] }
+        ]
+      },
+      {
+        id: 'northern-burlington',
+        name: 'Northern Burlington',
+        shortName: 'N. Burlington',
+        color: '#0D9488',
+        statusType: 'Exclusive + Shared/LL',
+        corePop: 29524,
+        reachPop: 49845,
+        coreLabel: 'Chesterfield, Mansfield, N. Hanover, Springfield',
+        summary: 'Four-township exclusive core across Chesterfield (9,422), Mansfield (8,897), North Hanover (7,963), and Springfield (3,242), plus Cookstown (shared with NE) and Bordentown (Little League overlap).',
+        center: [40.095, -74.685],
+        zoom: 11,
+        towns: [
+          { name: 'Chesterfield', pop: 9422, status: 'Exclusive', note: 'Chesterfield Township exclusive charter', schools: ['Chesterfield Elementary School'] },
+          { name: 'Mansfield', pop: 8897, status: 'Exclusive', note: 'Mansfield Township exclusive charter', schools: ['John Hydock Elementary School', 'Mansfield Township Elementary School'] },
+          { name: 'North Hanover', pop: 7963, status: 'Exclusive', note: 'North Hanover Township exclusive charter', schools: ['C. B. Lamb School', 'Endeavour Elementary', 'North Hanover Upper Elementary School'] },
+          { name: 'Springfield', pop: 3242, status: 'Exclusive', note: 'Springfield Township exclusive charter', schools: ['Springfield Township Elementary School'] },
+          { name: 'Cookstown (shared with NE)', pop: 4522, status: 'Shared', note: 'Shared with New Egypt (Cookstown / JBMDL base corridor)', schools: ['C. B. Lamb School', 'Endeavour Elementary'] },
+          { name: 'Bordentown (Little League)', pop: 15799, status: 'LL Overlap', note: 'Bordentown City (3,993) + Bordentown Twp (11,806) Little League overlap', schools: ['Clara Barton Elementary School', 'Peter Muschal Elementary School', 'MacFarland Intermediate School'] }
+        ],
+        allSchools: ['Chesterfield Elementary School', 'John Hydock Elementary School', 'Mansfield Township Elementary School', 'C. B. Lamb School', 'Endeavour Elementary', 'North Hanover Upper Elementary School', 'Springfield Township Elementary School', 'Clara Barton Elementary School', 'Peter Muschal Elementary School', 'MacFarland Intermediate School'],
+        corePolygon: [
+          [40.164, -74.702], [40.156, -74.648], [40.130, -74.592], [40.082, -74.568],
+          [40.036, -74.552], [40.006, -74.616], [40.014, -74.695], [40.032, -74.742],
+          [40.088, -74.756], [40.124, -74.732]
+        ],
+        overlapPolygon: [
+          [40.178, -74.736], [40.168, -74.688], [40.132, -74.685], [40.114, -74.718],
+          [40.122, -74.752], [40.154, -74.748]
+        ],
+        schoolMarkers: [
+          { name: 'Chesterfield Elementary School', coords: [40.1258, -74.6685] },
+          { name: 'Mansfield Township Elementary School', coords: [40.0825, -74.7120] },
+          { name: 'C. B. Lamb School', coords: [40.0882, -74.6025] },
+          { name: 'Springfield Township Elementary School', coords: [40.0315, -74.6890] },
+          { name: 'Peter Muschal Elementary School', coords: [40.1465, -74.7025] }
+        ]
+      },
+      {
+        id: 'hamilton-little-lads',
+        name: 'Hamilton Little Lads',
+        shortName: 'Hamilton Little Lads',
+        color: '#DC2626',
+        statusType: 'Co-Chartered + LL Overlap',
+        corePop: 92297,
+        reachPop: 170368,
+        coreLabel: 'Hamilton Twp (Co-chartered w/ HTRBA)',
+        summary: 'Co-chartered across Hamilton Township (92,297) alongside HTRBA—covering Hamilton Square, Mercerville, Yardville, White Horse, Grooveville, and Nottingham (with Yardville & Grooveville also shared with Allentown / Upper Freehold)—plus Little League overlaps in West Windsor, Robbinsville, and Lawrence across 26 feeder elementary schools.',
+        center: [40.228, -74.685],
+        zoom: 11,
+        towns: [
+          { name: 'Hamilton Square', pop: 12679, status: 'Shared', note: 'Hamilton Twp CDP (co-chartered w/ HTRBA)', schools: ['Alexander Elementary School – 20 Robert Frost Drive', 'Sayen Elementary School – 3333 Hughes Drive', 'University Heights Elementary School – 1170 Paxson Avenue'] },
+          { name: 'Mercerville', pop: 13447, status: 'Shared', note: 'Hamilton Twp CDP (co-chartered w/ HTRBA)', schools: ['Mercerville Elementary School – 60 Route 33', 'Greenwood Elementary School – 2069 Greenwood Avenue', 'Klockner Elementary School – 2510 Klockner Road', 'Kuser Elementary School – 70 New Kuser Road', 'Robinson Elementary School – 495 Abbott Avenue'] },
+          { name: 'Yardville', pop: 6965, status: 'Shared', note: 'Hamilton Twp CDP (shared w/ HTRBA & Allentown / UF)', schools: ['Yardville Elementary School – 450 Yardville-Allentown Road', 'Yardville Heights Elementary School – 3880 South Broad Street'] },
+          { name: 'White Horse', pop: 9791, status: 'Shared', note: 'Hamilton Twp CDP (co-chartered w/ HTRBA)', schools: ['Kisthardt Elementary School – 300 Newark Avenue', 'Lalor Elementary School – 25 Barnt Deklyn Road', 'McGalliard Elementary School – 1600 Arena Drive', 'George E. Wilson Elementary School – 60 Wildwood Avenue'] },
+          { name: 'Grooveville', pop: 3106, status: 'Shared', note: 'Hamilton Twp CDP (shared w/ HTRBA & Allentown / UF)', schools: ['Morgan Elementary School – 38 Swift Lane', 'Sunnybrae Elementary School – 1 Swift Lane'] },
+          { name: 'Nottingham & Balance of Hamilton Twp', pop: 46309, status: 'Shared', note: 'Remaining Hamilton Twp sections (total Hamilton Twp = 92,297)', schools: ['Langtree Elementary School – 2080 Whatley Road'] },
+          { name: 'West Windsor (Little League)', pop: 29518, status: 'LL Overlap', note: 'Little League overlap', schools: ['Dutch Neck Elementary School', 'Maurice Hawk Elementary School', 'Town Center Elementary School', 'J.V.B Wicoff Elementary School'] },
+          { name: 'Robbinsville (Little League)', pop: 15476, status: 'LL Overlap', note: 'Little League overlap', schools: ['Sharon Elementary School'] },
+          { name: 'Lawrence (Little League)', pop: 33077, status: 'LL Overlap', note: 'Little League overlap', schools: ['Benjamin Franklin Elementary School', 'Eldridge Park Elementary School', 'Lawrenceville Elementary School', 'Slackwood Elementary School'] }
+        ],
+        allSchools: [
+          'Alexander Elementary School – 20 Robert Frost Drive',
+          'Greenwood Elementary School – 2069 Greenwood Avenue',
+          'Kisthardt Elementary School – 300 Newark Avenue',
+          'Klockner Elementary School – 2510 Klockner Road',
+          'Kuser Elementary School – 70 New Kuser Road',
+          'Lalor Elementary School – 25 Barnt Deklyn Road',
+          'Langtree Elementary School – 2080 Whatley Road',
+          'McGalliard Elementary School – 1600 Arena Drive',
+          'Mercerville Elementary School – 60 Route 33',
+          'Morgan Elementary School – 38 Swift Lane',
+          'Robinson Elementary School – 495 Abbott Avenue',
+          'Sayen Elementary School – 3333 Hughes Drive',
+          'Sunnybrae Elementary School – 1 Swift Lane',
+          'University Heights Elementary School – 1170 Paxson Avenue',
+          'George E. Wilson Elementary School – 60 Wildwood Avenue',
+          'Yardville Elementary School – 450 Yardville-Allentown Road',
+          'Yardville Heights Elementary School – 3880 South Broad Street',
+          'Dutch Neck Elementary School',
+          'Maurice Hawk Elementary School',
+          'Town Center Elementary School',
+          'J.V.B Wicoff Elementary School',
+          'Sharon Elementary School',
+          'Benjamin Franklin Elementary School',
+          'Eldridge Park Elementary School',
+          'Lawrenceville Elementary School',
+          'Slackwood Elementary School'
+        ],
+        corePolygon: [
+          [40.268, -74.732], [40.264, -74.678], [40.256, -74.634], [40.218, -74.614],
+          [40.184, -74.626], [40.166, -74.678], [40.172, -74.728], [40.196, -74.748],
+          [40.236, -74.736]
+        ],
+        overlapPolygon: [
+          [40.328, -74.738], [40.332, -74.655], [40.318, -74.585], [40.255, -74.568],
+          [40.214, -74.582], [40.218, -74.614], [40.256, -74.634], [40.268, -74.732]
+        ],
+        schoolMarkers: [
+          { name: 'Mercerville Elementary School', coords: [40.2365, -74.6920] },
+          { name: 'Sayen Elementary School', coords: [40.2312, -74.6545] },
+          { name: 'Sharon Elementary School', coords: [40.2245, -74.6120] },
+          { name: 'Maurice Hawk Elementary School', coords: [40.2985, -74.6240] }
+        ]
+      },
+      {
+        id: 'htrba',
+        name: 'HTRBA',
+        shortName: 'HTRBA',
+        color: '#EA580C',
+        statusType: 'Co-Chartered + LL Overlap',
+        corePop: 92297,
+        reachPop: 170368,
+        coreLabel: 'Hamilton Twp (Co-chartered w/ Little Lads)',
+        summary: 'Co-chartered across Hamilton Township (92,297) alongside Hamilton Little Lads—covering Hamilton Square, Mercerville, Yardville, White Horse, Grooveville, and Nottingham (with Yardville & Grooveville also shared with Allentown / Upper Freehold)—plus Little League overlaps in West Windsor, Robbinsville, and Lawrence across the exact same 26 feeder elementary schools.',
+        center: [40.222, -74.665],
+        zoom: 11,
+        towns: [
+          { name: 'Hamilton Square', pop: 12679, status: 'Shared', note: 'Hamilton Twp CDP (co-chartered w/ Little Lads)', schools: ['Alexander Elementary School – 20 Robert Frost Drive', 'Sayen Elementary School – 3333 Hughes Drive', 'University Heights Elementary School – 1170 Paxson Avenue'] },
+          { name: 'Mercerville', pop: 13447, status: 'Shared', note: 'Hamilton Twp CDP (co-chartered w/ Little Lads)', schools: ['Mercerville Elementary School – 60 Route 33', 'Greenwood Elementary School – 2069 Greenwood Avenue', 'Klockner Elementary School – 2510 Klockner Road', 'Kuser Elementary School – 70 New Kuser Road', 'Robinson Elementary School – 495 Abbott Avenue'] },
+          { name: 'Yardville', pop: 6965, status: 'Shared', note: 'Hamilton Twp CDP (shared w/ Little Lads & Allentown / UF)', schools: ['Yardville Elementary School – 450 Yardville-Allentown Road', 'Yardville Heights Elementary School – 3880 South Broad Street'] },
+          { name: 'White Horse', pop: 9791, status: 'Shared', note: 'Hamilton Twp CDP (co-chartered w/ Little Lads)', schools: ['Kisthardt Elementary School – 300 Newark Avenue', 'Lalor Elementary School – 25 Barnt Deklyn Road', 'McGalliard Elementary School – 1600 Arena Drive', 'George E. Wilson Elementary School – 60 Wildwood Avenue'] },
+          { name: 'Grooveville', pop: 3106, status: 'Shared', note: 'Hamilton Twp CDP (shared w/ Little Lads & Allentown / UF)', schools: ['Morgan Elementary School – 38 Swift Lane', 'Sunnybrae Elementary School – 1 Swift Lane'] },
+          { name: 'Nottingham & Balance of Hamilton Twp', pop: 46309, status: 'Shared', note: 'Remaining Hamilton Twp sections (total Hamilton Twp = 92,297)', schools: ['Langtree Elementary School – 2080 Whatley Road'] },
+          { name: 'West Windsor (Little League)', pop: 29518, status: 'LL Overlap', note: 'Little League overlap', schools: ['Dutch Neck Elementary School', 'Maurice Hawk Elementary School', 'Town Center Elementary School', 'J.V.B Wicoff Elementary School'] },
+          { name: 'Robbinsville (Little League)', pop: 15476, status: 'LL Overlap', note: 'Little League overlap', schools: ['Sharon Elementary School'] },
+          { name: 'Lawrence (Little League)', pop: 33077, status: 'LL Overlap', note: 'Little League overlap', schools: ['Benjamin Franklin Elementary School', 'Eldridge Park Elementary School', 'Lawrenceville Elementary School', 'Slackwood Elementary School'] }
+        ],
+        allSchools: [
+          'Alexander Elementary School – 20 Robert Frost Drive',
+          'Greenwood Elementary School – 2069 Greenwood Avenue',
+          'Kisthardt Elementary School – 300 Newark Avenue',
+          'Klockner Elementary School – 2510 Klockner Road',
+          'Kuser Elementary School – 70 New Kuser Road',
+          'Lalor Elementary School – 25 Barnt Deklyn Road',
+          'Langtree Elementary School – 2080 Whatley Road',
+          'McGalliard Elementary School – 1600 Arena Drive',
+          'Mercerville Elementary School – 60 Route 33',
+          'Morgan Elementary School – 38 Swift Lane',
+          'Robinson Elementary School – 495 Abbott Avenue',
+          'Sayen Elementary School – 3333 Hughes Drive',
+          'Sunnybrae Elementary School – 1 Swift Lane',
+          'University Heights Elementary School – 1170 Paxson Avenue',
+          'George E. Wilson Elementary School – 60 Wildwood Avenue',
+          'Yardville Elementary School – 450 Yardville-Allentown Road',
+          'Yardville Heights Elementary School – 3880 South Broad Street',
+          'Dutch Neck Elementary School',
+          'Maurice Hawk Elementary School',
+          'Town Center Elementary School',
+          'J.V.B Wicoff Elementary School',
+          'Sharon Elementary School',
+          'Benjamin Franklin Elementary School',
+          'Eldridge Park Elementary School',
+          'Lawrenceville Elementary School',
+          'Slackwood Elementary School'
+        ],
+        corePolygon: [
+          [40.266, -74.729], [40.262, -74.675], [40.254, -74.631], [40.216, -74.611],
+          [40.182, -74.623], [40.164, -74.675], [40.170, -74.725], [40.194, -74.745],
+          [40.234, -74.733]
+        ],
+        overlapPolygon: [
+          [40.328, -74.738], [40.332, -74.655], [40.318, -74.585], [40.255, -74.568],
+          [40.214, -74.582], [40.218, -74.614], [40.256, -74.634], [40.268, -74.732]
+        ],
+        schoolMarkers: [
+          { name: 'Kuser Elementary School', coords: [40.2195, -74.7065] },
+          { name: 'Morgan Elementary School', coords: [40.2112, -74.6845] }
+        ]
+      },
+      {
+        id: 'hopewell-valley',
+        name: 'Hopewell Valley',
+        shortName: 'Hopewell Valley',
+        color: '#7C3AED',
+        statusType: 'Exclusive + LL Overlap',
+        corePop: 22211,
+        reachPop: 90156,
+        coreLabel: 'Pennington, Hopewell Boro & Hopewell Twp',
+        summary: 'Exclusive Hopewell Valley footprint across Pennington Boro (2,802), Hopewell Boro (1,918), and Hopewell Township (17,491 — including Titusville, Washingtons Crossing, and Harbourton), plus Little League overlaps in Ewing (37,264) and Princeton (30,681).',
+        center: [40.335, -74.785],
+        zoom: 11,
+        towns: [
+          { name: 'Titusville, Washingtons Crossing & Harbourton (Hopewell Twp)', pop: 17491, status: 'Exclusive', note: 'Hopewell Township exclusive charter', schools: ['Bear Tavern Elementary School', 'Stony Brook Elementary School'] },
+          { name: 'Pennington Boro', pop: 2802, status: 'Exclusive', note: 'Pennington Borough exclusive charter', schools: ['Toll Gate Grammar School'] },
+          { name: 'Hopewell Boro', pop: 1918, status: 'Exclusive', note: 'Hopewell Borough exclusive charter', schools: ['Hopewell Elementary School'] },
+          { name: 'Ewing (Little League)', pop: 37264, status: 'LL Overlap', note: 'Little League overlap', schools: ['Antheil Elementary School', 'Lore Elementary School', 'Parkway Elementary School'] },
+          { name: 'Princeton (Little League)', pop: 30681, status: 'LL Overlap', note: 'Little League overlap', schools: ['Community Park Elementary School', 'Johnson Park School', 'Littlebrook School', 'Riverside Elementary School'] }
+        ],
+        allSchools: ['Bear Tavern Elementary School', 'Hopewell Elementary School', 'Stony Brook Elementary School', 'Toll Gate Grammar School', 'Antheil Elementary School', 'Lore Elementary School', 'Parkway Elementary School', 'Community Park Elementary School', 'Johnson Park School', 'Littlebrook School', 'Riverside Elementary School'],
+        corePolygon: [
+          [40.416, -74.828], [40.408, -74.765], [40.394, -74.716], [40.348, -74.724],
+          [40.304, -74.742], [40.288, -74.798], [40.296, -74.864], [40.342, -74.896],
+          [40.386, -74.872]
+        ],
+        overlapPolygon: [
+          [40.394, -74.716], [40.386, -74.642], [40.354, -74.614], [40.316, -74.636],
+          [40.304, -74.742], [40.252, -74.756], [40.246, -74.812], [40.278, -74.848],
+          [40.296, -74.864]
+        ],
+        schoolMarkers: [
+          { name: 'Toll Gate Grammar School', coords: [40.3282, -74.7915] },
+          { name: 'Hopewell Elementary School', coords: [40.3895, -74.7620] },
+          { name: 'Bear Tavern Elementary School', coords: [40.3150, -74.8410] },
+          { name: 'Antheil Elementary School', coords: [40.2745, -74.7810] },
+          { name: 'Riverside Elementary School', coords: [40.3620, -74.6425] }
+        ]
+      },
+      {
+        id: 'north-trenton',
+        name: 'North Trenton',
+        shortName: 'North Trenton',
+        color: '#0284C7',
+        statusType: 'Co-Chartered + LL Overlap',
+        corePop: 90871,
+        reachPop: 123948,
+        coreLabel: 'Trenton (Shared w/ Trenton Knights)',
+        summary: 'Co-chartered within Trenton (90,871) alongside Trenton Knights across all 13 Trenton elementary schools, with additional Little League overlap reach into Lawrence (33,077).',
+        center: [40.245, -74.755],
+        zoom: 12,
+        towns: [
+          { name: 'Trenton', pop: 90871, status: 'Shared', note: 'Shared with Trenton Knights', schools: [
+            'Alexander Elementary School – 375 Park Avenue',
+            'Columbus Elementary School – 40 Disbrow Place',
+            'Franklin Elementary School – 33 Side Avenue',
+            'Grant Elementary School – 159 N. Clinton Avenue',
+            'Harrison Elementary School – 101 Cross Street',
+            'Jefferson Elementary School – 750 E. State Street',
+            'Kilmer Elementary School – 1300 Stuyvesant Avenue',
+            'Mott Elementary School – 45 Center Street',
+            'Parker Elementary School – 16 Swift Lane',
+            'Robbins Elementary School – 310 Tyler Street',
+            'Stokes Elementary School – 915 Parkside Avenue',
+            'Washington Elementary School – 1000 Emery Avenue',
+            'Wilson Elementary School – 520 Bellevue Avenue'
+          ] },
+          { name: 'Lawrence (Little League)', pop: 33077, status: 'LL Overlap', note: 'Little League overlap', schools: ['Lawrenceville Elementary School', 'Slackwood Elementary School'] }
+        ],
+        allSchools: [
+          'Alexander Elementary School – 375 Park Avenue',
+          'Columbus Elementary School – 40 Disbrow Place',
+          'Franklin Elementary School – 33 Side Avenue',
+          'Grant Elementary School – 159 N. Clinton Avenue',
+          'Harrison Elementary School – 101 Cross Street',
+          'Jefferson Elementary School – 750 E. State Street',
+          'Kilmer Elementary School – 1300 Stuyvesant Avenue',
+          'Mott Elementary School – 45 Center Street',
+          'Parker Elementary School – 16 Swift Lane',
+          'Robbins Elementary School – 310 Tyler Street',
+          'Stokes Elementary School – 915 Parkside Avenue',
+          'Washington Elementary School – 1000 Emery Avenue',
+          'Wilson Elementary School – 520 Bellevue Avenue',
+          'Lawrenceville Elementary School',
+          'Slackwood Elementary School'
+        ],
+        corePolygon: [
+          [40.248, -74.776], [40.246, -74.736], [40.224, -74.732], [40.204, -74.742],
+          [40.198, -74.768], [40.218, -74.802], [40.236, -74.796]
+        ],
+        overlapPolygon: [
+          [40.328, -74.738], [40.316, -74.682], [40.276, -74.696], [40.246, -74.736],
+          [40.248, -74.776], [40.288, -74.764]
+        ],
+        schoolMarkers: [
+          { name: 'Grant Elementary School', coords: [40.2325, -74.7625] },
+          { name: 'Slackwood Elementary School', coords: [40.2585, -74.7320] }
+        ]
+      },
+      {
+        id: 'trenton-knights',
+        name: 'Trenton Knights',
+        shortName: 'Trenton Knights',
+        color: '#1E293B',
+        statusType: 'Co-Chartered City',
+        corePop: 90871,
+        reachPop: 90871,
+        coreLabel: 'Trenton (Shared w/ North Trenton)',
+        summary: 'Dedicated municipal charter serving Trenton (90,871), co-chartered with North Trenton across all 13 Trenton elementary schools.',
+        center: [40.218, -74.758],
+        zoom: 12,
+        towns: [
+          { name: 'Trenton', pop: 90871, status: 'Shared', note: 'Co-chartered with North Trenton', schools: [
+            'Alexander Elementary School – 375 Park Avenue',
+            'Columbus Elementary School – 40 Disbrow Place',
+            'Franklin Elementary School – 33 Side Avenue',
+            'Grant Elementary School – 159 N. Clinton Avenue',
+            'Harrison Elementary School – 101 Cross Street',
+            'Jefferson Elementary School – 750 E. State Street',
+            'Kilmer Elementary School – 1300 Stuyvesant Avenue',
+            'Mott Elementary School – 45 Center Street',
+            'Parker Elementary School – 16 Swift Lane',
+            'Robbins Elementary School – 310 Tyler Street',
+            'Stokes Elementary School – 915 Parkside Avenue',
+            'Washington Elementary School – 1000 Emery Avenue',
+            'Wilson Elementary School – 520 Bellevue Avenue'
+          ] }
+        ],
+        allSchools: [
+          'Alexander Elementary School – 375 Park Avenue',
+          'Columbus Elementary School – 40 Disbrow Place',
+          'Franklin Elementary School – 33 Side Avenue',
+          'Grant Elementary School – 159 N. Clinton Avenue',
+          'Harrison Elementary School – 101 Cross Street',
+          'Jefferson Elementary School – 750 E. State Street',
+          'Kilmer Elementary School – 1300 Stuyvesant Avenue',
+          'Mott Elementary School – 45 Center Street',
+          'Parker Elementary School – 16 Swift Lane',
+          'Robbins Elementary School – 310 Tyler Street',
+          'Stokes Elementary School – 915 Parkside Avenue',
+          'Washington Elementary School – 1000 Emery Avenue',
+          'Wilson Elementary School – 520 Bellevue Avenue'
+        ],
+        corePolygon: [
+          [40.246, -74.774], [40.244, -74.738], [40.222, -74.734], [40.206, -74.744],
+          [40.200, -74.766], [40.216, -74.798], [40.234, -74.792]
+        ],
+        overlapPolygon: null,
+        schoolMarkers: [
+          { name: 'Mott Elementary School', coords: [40.2115, -74.7565] },
+          { name: 'Columbus Elementary School', coords: [40.2215, -74.7420] }
+        ]
+      },
+      {
+        id: 'pinelands',
+        name: 'Pinelands',
+        shortName: 'Pinelands',
+        color: '#DB2777',
+        statusType: 'Regional Feeder Corridor',
+        corePop: 233149,
+        reachPop: 233149,
+        coreLabel: 'Ocean & Southern Burlington Regional Corridor',
+        summary: 'Defined in the District 1 spreadsheet by 8 regional school feeder areas rather than individual towns: Cedar Creek, Pinelands Regional, Southern Regional, Barnegat Regional, Tom\'s River East, Tom\'s River North, Tom\'s River South, and Tom\'s River Central Region.',
+        center: [39.785, -74.245],
+        zoom: 9,
+        towns: [
+          { name: 'Toms River Regional (Tom\'s River East, North, South & Central Region)', pop: 112308, status: 'Regional', note: 'Toms River Twp (95,438), Beachwood (11,088), S. Toms River (3,643), Pine Beach (2,139)', schools: ['Tom\'s River East', 'Tom\'s River North', 'Tom\'s River South', 'Tom\'s River Central Region'] },
+          { name: 'Cedar Creek Feeder Region (Lacey Twp & Ocean Twp/Waretown)', pop: 37490, status: 'Regional', note: 'Lacey Twp (28,655) + Ocean Twp/Waretown (8,835)', schools: ['Cedar Creek'] },
+          { name: 'Southern Regional (Stafford Twp & LBI)', pop: 31617, status: 'Regional', note: 'Stafford Twp (28,617) + Long Beach Island municipalities (~3,000)', schools: ['Southern Regional'] },
+          { name: 'Pinelands Regional (Little Egg Harbor, Tuckerton, Eagleswood, Bass River)', pop: 27438, status: 'Regional', note: 'Little Egg Harbor (20,784), Tuckerton (3,577), Eagleswood (1,722), Bass River (1,355)', schools: ['Pinelands Regional'] },
+          { name: 'Barnegat Regional (Barnegat Township)', pop: 24296, status: 'Regional', note: 'Barnegat Township (24,296)', schools: ['Barnegat Regional'] }
+        ],
+        allSchools: ['Cedar Creek', 'Pinelands Regional', 'Southern Regional', 'Barnegat Regional', 'Tom\'s River East', 'Tom\'s River North', 'Tom\'s River South', 'Tom\'s River Central Region'],
+        corePolygon: [
+          [40.032, -74.295], [40.024, -74.122], [39.942, -74.132], [39.855, -74.156],
+          [39.756, -74.194], [39.662, -74.234], [39.564, -74.308], [39.558, -74.435],
+          [39.675, -74.425], [39.815, -74.375], [39.945, -74.345]
+        ],
+        overlapPolygon: null,
+        schoolMarkers: [
+          { name: 'Tom\'s River Regional Hub', coords: [39.9625, -74.1985] },
+          { name: 'Barnegat Regional Hub', coords: [39.7545, -74.2255] },
+          { name: 'Southern Regional Hub', coords: [39.6925, -74.2585] },
+          { name: 'Pinelands Regional Hub', coords: [39.6125, -74.3355] }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & CARTO API CONFIGURATION
+    // =========================================================================
+    const CARTO_API_KEY = 'cb1_5n7n_1_657e5431020b9dd426dec046';
+    let map = null;
+    let cartoVoyagerLayer = null;
+    let cartoPositronLayer = null;
+    let vectorBackdropGroup = null;
+    let tigerRoadsGroup = null;
+    let corePolygonsGroup = null;
+    let overlapPolygonsGroup = null;
+    let schoolMarkersGroup = null;
+    let selectedLeagueId = 'ALL';
+    let populationMode = 'core';
+    let populationChart = null;
+    let activeBasemap = 'voyager';
+    let externalTileBlockedCount = 0;
+
+    // =========================================================================
+    // 3. BUILT-IN GOOGLE-STYLE CENTRAL & SOUTHERN NJ VECTOR BACKDROP
+    // =========================================================================
+    function buildNJVectorBackdrop() {
+      const group = L.layerGroup();
+
+      // Base landmass
+      L.rectangle([[39.25, -75.25], [40.65, -73.85]], {
+        color: 'transparent',
+        fillColor: '#f5f3ed',
+        fillOpacity: 1,
+        interactive: false
+      }).addTo(group);
+
+      // Pennsylvania side west of Delaware River
+      L.polygon([
+        [40.55, -75.25], [40.42, -74.98], [40.32, -74.88], [40.22, -74.78],
+        [40.14, -74.76], [40.06, -74.88], [39.95, -75.15], [39.95, -75.25]
+      ], {
+        color: 'transparent',
+        fillColor: '#eceae2',
+        fillOpacity: 1,
+        interactive: false
+      }).addTo(group);
+
+      // Pine Barrens & State Parks
+      const parks = [
+        [[39.96, -74.62], [39.98, -74.45], [39.88, -74.38], [39.72, -74.42], [39.65, -74.56], [39.78, -74.68]],
+        [[39.74, -74.42], [39.75, -74.28], [39.61, -74.30], [39.58, -74.44]],
+        [[40.21, -74.54], [40.22, -74.46], [40.17, -74.47], [40.17, -74.54]],
+        [[40.12, -74.48], [40.13, -74.38], [40.06, -74.38], [40.06, -74.47]],
+        [[40.34, -74.88], [40.34, -74.83], [40.29, -74.84], [40.29, -74.88]]
+      ];
+      parks.forEach(coords => {
+        L.polygon(coords, {
+          color: '#b7dfbf',
+          weight: 1,
+          fillColor: '#ceead6',
+          fillOpacity: 0.78,
+          interactive: false
+        }).addTo(group);
+      });
+
+      // Atlantic Ocean
+      L.polygon([
+        [40.65, -73.85], [40.65, -74.00], [40.42, -73.98], [40.25, -73.99],
+        [40.10, -74.03], [39.95, -74.07], [39.78, -74.11], [39.62, -74.18],
+        [39.50, -74.31], [39.25, -74.45], [39.25, -73.85]
+      ], {
+        color: '#8ec5fc',
+        weight: 1.5,
+        fillColor: '#aadaff',
+        fillOpacity: 1,
+        interactive: false
+      }).addTo(group);
+
+      // Barnegat Bay & Little Egg Harbor
+      L.polygon([
+        [40.05, -74.07], [40.05, -74.12], [39.88, -74.15], [39.75, -74.19],
+        [39.62, -74.26], [39.54, -74.34], [39.52, -74.29], [39.64, -74.19],
+        [39.79, -74.12], [39.93, -74.08]
+      ], {
+        color: '#8ec5fc',
+        weight: 1,
+        fillColor: '#aadaff',
+        fillOpacity: 0.95,
+        interactive: false
+      }).addTo(group);
+
+      // Delaware River
+      L.polyline([
+        [40.50, -75.07], [40.37, -74.95], [40.30, -74.87], [40.22, -74.78],
+        [40.14, -74.75], [40.08, -74.85], [40.01, -75.02], [39.94, -75.14]
+      ], {
+        color: '#93c5fd',
+        weight: 9,
+        opacity: 0.9,
+        interactive: false
+      }).addTo(group);
+
+      // Major Highways
+      const highways = [
+        { name: 'I-95 / NJ Turnpike', coords: [[40.36, -74.52], [40.26, -74.58], [40.16, -74.68], [40.08, -74.76], [40.00, -74.86]] },
+        { name: 'I-195', coords: [[40.19, -74.73], [40.18, -74.60], [40.17, -74.45], [40.17, -74.28], [40.18, -74.12]] },
+        { name: 'I-295', coords: [[40.29, -74.83], [40.28, -74.73], [40.22, -74.71], [40.15, -74.71], [40.08, -74.77]] },
+        { name: 'Garden State Pkwy', coords: [[40.24, -74.08], [40.08, -74.14], [39.95, -74.21], [39.78, -74.24], [39.62, -74.34], [39.50, -74.42]] },
+        { name: 'US-130', coords: [[40.34, -74.53], [40.24, -74.61], [40.15, -74.71], [40.07, -74.81]] },
+        { name: 'US-1', coords: [[40.36, -74.62], [40.29, -74.69], [40.22, -74.76]] },
+        { name: 'US-206', coords: [[40.38, -74.66], [40.28, -74.72], [40.16, -74.71], [40.05, -74.71], [39.92, -74.72]] },
+        { name: 'US-9', coords: [[40.25, -74.27], [40.09, -74.22], [39.95, -74.19], [39.76, -74.22], [39.61, -74.32]] },
+        { name: 'NJ-33', coords: [[40.23, -74.72], [40.26, -74.55], [40.26, -74.38], [40.24, -74.22]] },
+        { name: 'NJ-70', coords: [[39.96, -74.68], [39.99, -74.46], [40.02, -74.26], [40.08, -74.10]] },
+        { name: 'NJ-72', coords: [[39.88, -74.54], [39.76, -74.36], [39.68, -74.22], [39.64, -74.17]] }
+      ];
+
+      highways.forEach(hw => {
+        L.polyline(hw.coords, {
+          color: '#e37400',
+          weight: 4.5,
+          opacity: 0.75,
+          interactive: false
+        }).addTo(group);
+        L.polyline(hw.coords, {
+          color: '#fdd663',
+          weight: 2.5,
+          opacity: 0.95,
+          interactive: false
+        }).addTo(group);
+      });
+
+      // Municipal Reference Labels
+      const refTowns = [
+        { name: 'TRENTON', coords: [40.220, -74.762], major: true },
+        { name: 'HAMILTON TWP', coords: [40.225, -74.668], major: true },
+        { name: 'Allentown', coords: [40.178, -74.585], major: false },
+        { name: 'Upper Freehold', coords: [40.162, -74.535], major: false },
+        { name: 'Millstone', coords: [40.215, -74.425], major: false },
+        { name: 'East Windsor', coords: [40.268, -74.535], major: false },
+        { name: 'Freehold', coords: [40.260, -74.275], major: false },
+        { name: 'New Egypt', coords: [40.068, -74.532], major: false },
+        { name: 'JBMDL / Cookstown', coords: [40.048, -74.595], major: false },
+        { name: 'Chesterfield', coords: [40.125, -74.675], major: false },
+        { name: 'Mansfield', coords: [40.082, -74.715], major: false },
+        { name: 'Bordentown', coords: [40.148, -74.712], major: false },
+        { name: 'Pennington', coords: [40.328, -74.791], major: false },
+        { name: 'Hopewell', coords: [40.389, -74.762], major: false },
+        { name: 'Princeton', coords: [40.352, -74.655], major: false },
+        { name: 'Ewing', coords: [40.268, -74.795], major: false },
+        { name: 'Lawrence', coords: [40.295, -74.725], major: false },
+        { name: 'West Windsor', coords: [40.298, -74.622], major: false },
+        { name: 'Robbinsville', coords: [40.222, -74.615], major: false },
+        { name: 'TOMS RIVER', coords: [39.955, -74.198], major: true },
+        { name: 'Lacey / Forked River', coords: [39.845, -74.225], major: false },
+        { name: 'Barnegat', coords: [39.754, -74.225], major: false },
+        { name: 'Stafford / Manahawkin', coords: [39.695, -74.258], major: false },
+        { name: 'Little Egg Harbor / Tuckerton', coords: [39.608, -74.338], major: false }
+      ];
+
+      refTowns.forEach(t => {
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="font-family:Inter,sans-serif;font-size:${t.major ? '11px' : '9.5px'};font-weight:${t.major ? '800' : '600'};color:${t.major ? '#334155' : '#64748b'};text-shadow:0 1px 2px #fff,0 -1px 2px #fff,1px 0 2px #fff,-1px 0 2px #fff;white-space:nowrap;pointer-events:none;transform:translate(-50%,-50%);">${t.name}</div>`,
+          iconSize: [0, 0]
+        });
+        L.marker(t.coords, { icon, interactive: false }).addTo(group);
+      });
+
+      return group;
+    }
+
+    function loadRealNJGeographyVectors() {
+      if (!map) return;
+      tigerRoadsGroup = L.layerGroup();
+      const bbox = '-74.95,39.50,-74.05,40.45';
+      const url = `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/2/query?where=MTFCC+IN+('S1100','S1200')&geometry=${bbox}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=FULLNAME,MTFCC&f=geojson`;
+      fetch(url)
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (!data || !data.features || !map) return;
+          L.geoJSON(data, {
+            style: feature => ({
+              color: feature.properties.MTFCC === 'S1100' ? '#f59e0b' : '#cbd5e1',
+              weight: feature.properties.MTFCC === 'S1100' ? 2.5 : 1.2,
+              opacity: 0.7
+            }),
+            interactive: false
+          }).addTo(tigerRoadsGroup);
+          if (activeBasemap === 'vector') {
+            tigerRoadsGroup.addTo(map);
+          }
+        })
+        .catch(() => {});
+    }
+
+    // =========================================================================
+    // 4. INITIALIZE INTERACTIVE LEAFLET MAP
+    // =========================================================================
+    function initMap() {
+      const mapEl = document.getElementById('districtMap');
+      if (!mapEl || typeof L === 'undefined') return;
+
+      if (map) {
+        map.remove();
+        map = null;
+      }
+
+      map = L.map('districtMap', {
+        center: [40.08, -74.52],
+        zoom: 9,
+        zoomControl: true,
+        attributionControl: true
+      });
+
+      vectorBackdropGroup = buildNJVectorBackdrop();
+      vectorBackdropGroup.addTo(map);
+
+      cartoVoyagerLayer = L.tileLayer(
+        `https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`,
+        {
+          attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+          subdomains: 'abcd',
+          maxZoom: 19
+        }
+      );
+
+      cartoPositronLayer = L.tileLayer(
+        `https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`,
+        {
+          attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+          subdomains: 'abcd',
+          maxZoom: 19
+        }
+      );
+
+      const onTileError = () => {
+        externalTileBlockedCount++;
+        if (externalTileBlockedCount >= 4 && activeBasemap !== 'vector') {
+          setBasemapStyle('vector', true);
+        }
+      };
+      cartoVoyagerLayer.on('tileerror', onTileError);
+      cartoPositronLayer.on('tileerror', onTileError);
+
+      cartoVoyagerLayer.addTo(map);
+      activeBasemap = 'voyager';
+
+      overlapPolygonsGroup = L.layerGroup().addTo(map);
+      corePolygonsGroup = L.layerGroup().addTo(map);
+      schoolMarkersGroup = L.layerGroup();
+
+      renderMapPolygons();
+      loadRealNJGeographyVectors();
+
+      document.getElementById('toggleCoreLayer')?.addEventListener('change', (e) => {
+        if (e.target.checked) map.addLayer(corePolygonsGroup);
+        else map.removeLayer(corePolygonsGroup);
+      });
+
+      document.getElementById('toggleOverlapLayer')?.addEventListener('change', (e) => {
+        if (e.target.checked) map.addLayer(overlapPolygonsGroup);
+        else map.removeLayer(overlapPolygonsGroup);
+      });
+
+      document.getElementById('toggleSchoolsLayer')?.addEventListener('change', (e) => {
+        if (e.target.checked) map.addLayer(schoolMarkersGroup);
+        else map.removeLayer(schoolMarkersGroup);
+      });
+
+      setTimeout(() => map && map.invalidateSize(true), 120);
+      setTimeout(() => map && map.invalidateSize(true), 550);
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => map && map.invalidateSize(true));
+        ro.observe(mapEl);
+      }
+    }
+
+    function setBasemapStyle(style, autoFallback = false) {
+      if (!map) return;
+      activeBasemap = style;
+
+      if (cartoVoyagerLayer && map.hasLayer(cartoVoyagerLayer)) map.removeLayer(cartoVoyagerLayer);
+      if (cartoPositronLayer && map.hasLayer(cartoPositronLayer)) map.removeLayer(cartoPositronLayer);
+      if (tigerRoadsGroup && map.hasLayer(tigerRoadsGroup)) map.removeLayer(tigerRoadsGroup);
+
+      const btnVoyager = document.getElementById('btnBasemapVoyager');
+      const btnPositron = document.getElementById('btnBasemapPositron');
+      const btnVector = document.getElementById('btnBasemapVector');
+
+      [btnVoyager, btnPositron, btnVector].forEach(btn => {
+        if (!btn) return;
+        btn.className = 'px-2 py-1 text-[11px] font-semibold rounded text-slate-600 hover:bg-white transition-all';
+      });
+
+      if (style === 'voyager') {
+        externalTileBlockedCount = 0;
+        cartoVoyagerLayer.addTo(map);
+        if (btnVoyager) btnVoyager.className = 'px-2 py-1 text-[11px] font-semibold rounded bg-navy-900 text-white shadow-sm transition-all';
+      } else if (style === 'positron') {
+        externalTileBlockedCount = 0;
+        cartoPositronLayer.addTo(map);
+        if (btnPositron) btnPositron.className = 'px-2 py-1 text-[11px] font-semibold rounded bg-navy-900 text-white shadow-sm transition-all';
+      } else {
+        if (tigerRoadsGroup) tigerRoadsGroup.addTo(map);
+        if (btnVector) btnVector.className = 'px-2 py-1 text-[11px] font-semibold rounded bg-navy-900 text-white shadow-sm transition-all';
+        if (autoFallback) {
+          showToast('Preview sandbox blocked external map tiles — switched to built-in NJ Vector Atlas. Click "Open Full Street Map" in the top bar for CARTO Voyager.');
+        }
+      }
+    }
+
+    function renderMapPolygons() {
+      if (!map || !corePolygonsGroup || !overlapPolygonsGroup || !schoolMarkersGroup) return;
+      corePolygonsGroup.clearLayers();
+      overlapPolygonsGroup.clearLayers();
+      schoolMarkersGroup.clearLayers();
+
+      DISTRICT_LEAGUES.forEach(league => {
+        const isSelected = selectedLeagueId === 'ALL' || selectedLeagueId === league.id;
+        const isFocused = selectedLeagueId === league.id;
+        const displayPop = populationMode === 'core' ? league.corePop : league.reachPop;
+
+        if (league.overlapPolygon) {
+          const overlapPoly = L.polygon(league.overlapPolygon, {
+            color: league.color,
+            weight: isFocused ? 2.5 : 1.5,
+            dashArray: '6, 5',
+            fillColor: league.color,
+            fillOpacity: isSelected ? (isFocused ? 0.16 : 0.08) : 0.02
+          });
+
+          overlapPoly.bindPopup(`
+            <div style="font-family:Inter,sans-serif;min-width:210px;">
+              <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:${league.color};letter-spacing:0.05em;">Shared / Little League Reach</div>
+              <div style="font-size:14px;font-weight:800;color:#0F172A;margin-bottom:4px;">${league.name}</div>
+              <div style="font-size:12px;color:#475569;line-height:1.4;">${league.summary}</div>
+            </div>
+          `);
+          overlapPoly.addTo(overlapPolygonsGroup);
+        }
+
+        if (league.corePolygon) {
+          const corePoly = L.polygon(league.corePolygon, {
+            color: league.color,
+            weight: isFocused ? 3.5 : 2.2,
+            fillColor: league.color,
+            fillOpacity: isSelected ? (isFocused ? 0.34 : 0.22) : 0.05
+          });
+
+          const townListHtml = league.towns.map(t => `
+            <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:2px 0;border-bottom:1px solid #f1f5f9;">
+              <span style="color:#1e293b;font-weight:600;">${t.name}</span>
+              <span style="color:#0f172a;font-weight:700;">${t.pop.toLocaleString()}</span>
+            </div>
+          `).join('');
+
+          corePoly.bindPopup(`
+            <div style="font-family:Inter,sans-serif;min-width:240px;max-width:290px;">
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+                <span style="width:10px;height:10px;border-radius:99px;background:${league.color};display:inline-block;"></span>
+                <span style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;">${league.statusType}</span>
+              </div>
+              <div style="font-size:15px;font-weight:800;color:#0F172A;margin-bottom:6px;">${league.name}</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#f8fafc;padding:6px 8px;border-radius:8px;margin-bottom:8px;">
+                <div>
+                  <div style="font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;">Core Base</div>
+                  <div style="font-size:13px;font-weight:800;color:#0F172A;">${league.corePop.toLocaleString()}</div>
+                </div>
+                <div>
+                  <div style="font-size:9px;color:#64748b;font-weight:700;text-transform:uppercase;">Total Reach</div>
+                  <div style="font-size:13px;font-weight:800;color:${league.color};">${league.reachPop.toLocaleString()}</div>
+                </div>
+              </div>
+              <div style="max-height:140px;overflow-y:auto;margin-bottom:6px;">${townListHtml}</div>
+              <button onclick="selectLeague('${league.id}')" style="width:100%;background:${league.color};color:#fff;border:none;border-radius:6px;padding:6px 10px;font-size:11px;font-weight:700;cursor:pointer;">
+                Inspect Full Roster &amp; Schools
+              </button>
+            </div>
+          `);
+
+          corePoly.on('click', () => {
+            selectLeague(league.id, false);
+          });
+
+          corePoly.addTo(corePolygonsGroup);
+
+          if (isSelected) {
+            const badgeIcon = L.divIcon({
+              className: '',
+              html: `
+                <div onclick="selectLeague('${league.id}')" style="cursor:pointer;transform:translate(-50%,-50%);background:rgba(255,255,255,0.96);border:2px solid ${league.color};border-radius:10px;padding:3px 8px;box-shadow:0 4px 12px rgba(15,23,42,0.16);text-align:center;white-space:nowrap;">
+                  <div style="font-family:Inter,sans-serif;font-size:10px;font-weight:800;color:#0F172A;line-height:1.15;">${league.shortName}</div>
+                  <div style="font-family:Inter,sans-serif;font-size:10px;font-weight:700;color:${league.color};line-height:1.15;">${displayPop.toLocaleString()}</div>
+                </div>
+              `,
+              iconSize: [0, 0]
+            });
+            L.marker(league.center, { icon: badgeIcon }).addTo(corePolygonsGroup);
+          }
+        }
+
+        if (isSelected && league.schoolMarkers) {
+          league.schoolMarkers.forEach(sm => {
+            const schoolIcon = L.divIcon({
+              className: '',
+              html: `<div style="transform:translate(-50%,-50%);width:18px;height:18px;border-radius:99px;background:#7c3aed;border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:9px;box-shadow:0 2px 6px rgba(0,0,0,0.25);"><i class="fa-solid fa-school"></i></div>`,
+              iconSize: [18, 18]
+            });
+            L.marker(sm.coords, { icon: schoolIcon })
+              .bindTooltip(`<strong>${sm.name}</strong><br/><span style="font-size:10px;">${league.name}</span>`, { direction: 'top' })
+              .addTo(schoolMarkersGroup);
+          });
+        }
+      });
+    }
+
+    function resetMapBounds() {
+      selectLeague('ALL', false);
+      if (map) {
+        map.setView([40.08, -74.52], 9);
+      }
+    }
+
+    // =========================================================================
+    // 5. SIDEBAR ROSTER & INTERACTIVE SELECTION
+    // =========================================================================
+    function renderLeagueList() {
+      const container = document.getElementById('leagueListContainer');
+      if (!container) return;
+
+      const sorted = [...DISTRICT_LEAGUES].sort((a, b) => {
+        const valA = populationMode === 'core' ? a.corePop : a.reachPop;
+        const valB = populationMode === 'core' ? b.corePop : b.reachPop;
+        return valB - valA;
+      });
+
+      const allCard = `
+        <button onclick="selectLeague('ALL')" class="w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between ${
+          selectedLeagueId === 'ALL'
+            ? 'bg-navy-900 text-white border-navy-900 shadow-sm'
+            : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200'
+        }">
+          <div>
+            <div class="text-xs font-extrabold tracking-tight">All 10 District 1 Leagues</div>
+            <div class="text-[11px] ${selectedLeagueId === 'ALL' ? 'text-slate-300' : 'text-slate-500'}">Full District Overview &amp; Deduplicated Totals</div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs font-extrabold">${populationMode === 'core' ? '496,319' : '646,851'}</div>
+            <div class="text-[10px] ${selectedLeagueId === 'ALL' ? 'text-slate-300' : 'text-slate-400'}">${populationMode === 'core' ? 'Deduplicated' : 'Gross Reach'}</div>
+          </div>
+        </button>
+      `;
+
+      const leagueCards = sorted.map(league => {
+        const isSelected = selectedLeagueId === league.id;
+        const popVal = populationMode === 'core' ? league.corePop : league.reachPop;
+        return `
+          <button onclick="selectLeague('${league.id}')" class="w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+            isSelected
+              ? 'bg-white border-2 shadow-md'
+              : 'bg-white hover:bg-slate-50 border-slate-200'
+          }" style="${isSelected ? `border-color:${league.color};` : ''}">
+            <div class="flex items-start gap-2.5 min-w-0">
+              <span style="background:${league.color};" class="w-3 h-3 rounded-full mt-1 shrink-0"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-navy-900 truncate">${league.name}</div>
+                <div class="text-[11px] text-slate-500 truncate">${league.coreLabel}</div>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-extrabold text-navy-900">${popVal.toLocaleString()}</div>
+              <div class="text-[10px] font-medium text-slate-400">${league.towns.length} zones</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      container.innerHTML = allCard + leagueCards;
+    }
+
+    function selectLeague(leagueId, flyTo = true) {
+      selectedLeagueId = leagueId;
+      renderLeagueList();
+      renderDetailPanel();
+      renderMapPolygons();
+      updateChartHighlight();
+
+      if (flyTo && map) {
+        if (leagueId === 'ALL') {
+          map.setView([40.08, -74.52], 9);
+        } else {
+          const league = DISTRICT_LEAGUES.find(l => l.id === leagueId);
+          if (league) {
+            map.flyTo(league.center, league.zoom, { duration: 0.75 });
+          }
+        }
+      }
+    }
+
+    function setPopulationMode(mode) {
+      populationMode = mode;
+      const btnCore = document.getElementById('btnModeCore');
+      const btnReach = document.getElementById('btnModeReach');
+
+      if (mode === 'core') {
+        btnCore.className = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-navy-900 shadow-sm transition-all';
+        btnReach.className = 'px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition-all';
+      } else {
+        btnCore.className = 'px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition-all';
+        btnReach.className = 'px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-navy-900 shadow-sm transition-all';
+      }
+
+      renderLeagueList();
+      renderDetailPanel();
+      renderMapPolygons();
+    }
+
+    // =========================================================================
+    // 6. DETAIL INSPECTOR PANEL
+    // =========================================================================
+    function renderDetailPanel() {
+      const container = document.getElementById('detailPanelContent');
+      if (!container) return;
+
+      if (selectedLeagueId === 'ALL') {
+        container.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-navy-900 text-white">District-Wide Governance View</span>
+              <h3 class="text-lg font-extrabold text-navy-900 mt-1">SNJ Cal Ripken District 1 Summary</h3>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-slate-500">Deduplicated Core Population</div>
+              <div class="text-xl font-extrabold text-blue-600">496,319</div>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            District 1 spans <strong>10 chartered baseball leagues</strong> across Mercer, Monmouth, Burlington, and Ocean Counties. Click any league card on the left or any carved-out territory polygon on the map to inspect its exact recruiting boundaries, shared zones, Little League overlaps, and elementary feeder schools.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Key Co-Chartered &amp; Shared Zones</div>
+              <ul class="text-xs text-slate-700 space-y-1.5">
+                <li><strong>Hamilton Twp (92,297):</strong> Co-chartered by Hamilton Little Lads &amp; HTRBA (Yardville &amp; Grooveville also shared with Allentown / Upper Freehold).</li>
+                <li><strong>Trenton (90,871):</strong> Co-chartered by North Trenton &amp; Trenton Knights across all 13 elementary schools.</li>
+                <li><strong>East Windsor &amp; Hightstown (35,945):</strong> Shared Little League overlap between Allentown / UF and Millstone.</li>
+                <li><strong>Cookstown &amp; JBMDL (~11,030):</strong> Shared base corridor between New Egypt and Northern Burlington.</li>
+              </ul>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Regional &amp; Little League Overlaps</div>
+              <ul class="text-xs text-slate-700 space-y-1.5">
+                <li><strong>Pinelands Corridor (233,149):</strong> Defined by 8 regional school feeder areas (Toms River E/N/S/Central, Cedar Creek, Southern, Pinelands, Barnegat).</li>
+                <li><strong>Mercer / Burlington LL Overlaps:</strong> West Windsor, Robbinsville, Lawrence, Ewing, Princeton, Bordentown, and Freehold Twp/Boro.</li>
+              </ul>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const league = DISTRICT_LEAGUES.find(l => l.id === selectedLeagueId);
+      if (!league) return;
+
+      const townsRows = league.towns.map(t => {
+        const pillStyle =
+          t.status === 'Exclusive' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+          t.status === 'Shared' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+          t.status === 'LL Overlap' ? 'bg-purple-50 text-purple-700 border-purple-200' :
+          'bg-pink-50 text-pink-700 border-pink-200';
+
+        return `
+          <div class="flex items-start justify-between gap-3 py-2 border-b border-slate-100 last:border-0">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-slate-900">${t.name}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${pillStyle}">${t.status}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${t.note}</div>
+            </div>
+            <div class="text-xs font-extrabold text-navy-900 shrink-0">${t.pop.toLocaleString()}</div>
+          </div>
+        `;
+      }).join('');
+
+      const schoolsBadges = league.allSchools.map(s => `
+        <span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-medium">
+          ${s}
+        </span>
+      `).join('');
+
+      container.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-200">
+          <div>
+            <div class="flex items-center gap-2">
+              <span style="background:${league.color};" class="w-3 h-3 rounded-full"></span>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${league.statusType}</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-navy-900 mt-0.5">${league.name}</h3>
+          </div>
+          <div class="flex items-center gap-4 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+            <div>
+              <div class="text-[10px] font-bold uppercase text-slate-500">Core Base</div>
+              <div class="text-sm font-extrabold text-navy-900">${league.corePop.toLocaleString()}</div>
+            </div>
+            <div class="h-6 w-px bg-slate-200"></div>
+            <div>
+              <div class="text-[10px] font-bold uppercase text-slate-500">Total Reach</div>
+              <div class="text-sm font-extrabold" style="color:${league.color};">${league.reachPop.toLocaleString()}</div>
+            </div>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-600 leading-relaxed">${league.summary}</p>
+
+        <div>
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+            Chartered Municipalities &amp; Recruiting Zones (${league.towns.length})
+          </h4>
+          <div class="bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-1">
+            ${townsRows}
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+            Feeder Elementary Schools / Regional Districts (${league.allSchools.length})
+          </h4>
+          <div class="flex flex-wrap gap-1.5">
+            ${schoolsBadges}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 7. CHART.JS POPULATION COMPARISON VISUALIZATION
+    // =========================================================================
+    function initChart() {
+      const ctx = document.getElementById('populationChart');
+      if (!ctx || typeof Chart === 'undefined') return;
+
+      if (populationChart) {
+        populationChart.destroy();
+      }
+
+      const sorted = [...DISTRICT_LEAGUES].sort((a, b) => b.reachPop - a.reachPop);
+      const labels = sorted.map(l => l.shortName);
+      const coreData = sorted.map(l => l.corePop);
+      const overlapData = sorted.map(l => Math.max(0, l.reachPop - l.corePop));
+
+      populationChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Core / Home Charter Pop.',
+              data: coreData,
+              backgroundColor: '#1E293B',
+              borderRadius: 4
+            },
+            {
+              label: 'Shared / Little League Overlap Reach',
+              data: overlapData,
+              backgroundColor: '#93C5FD',
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          onClick: (evt, elements) => {
+            if (elements && elements.length > 0) {
+              const idx = elements[0].index;
+              const clickedLeague = sorted[idx];
+              if (clickedLeague) selectLeague(clickedLeague.id);
+            }
+          },
+          plugins: {
+            legend: {
+              position: 'bottom',
+              labels: {
+                boxWidth: 12,
+                font: { family: 'Inter', size: 11, weight: '600' }
+              }
+            },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString()}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+              ticks: { font: { family: 'Inter', size: 10, weight: '600' } }
+            },
+            y: {
+              stacked: true,
+              ticks: {
+                font: { family: 'Inter', size: 10 },
+                callback: v => (v / 1000) + 'k'
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function updateChartHighlight() {
+      if (!populationChart) return;
+      const sorted = [...DISTRICT_LEAGUES].sort((a, b) => b.reachPop - a.reachPop);
+      populationChart.data.datasets[0].backgroundColor = sorted.map(l =>
+        selectedLeagueId === 'ALL' || selectedLeagueId === l.id ? l.color : '#CBD5E1'
+      );
+      populationChart.update();
+    }
+
+    // =========================================================================
+    // 8. SEARCHABLE DIRECTORY TABLE & CSV EXPORT
+    // =========================================================================
+    function populateFilterDropdowns() {
+      const leagueSelect = document.getElementById('directoryLeagueFilter');
+      if (!leagueSelect) return;
+      leagueSelect.innerHTML = '<option value="ALL">All 10 Leagues</option>';
+      DISTRICT_LEAGUES.forEach(l => {
+        const opt = document.createElement('option');
+        opt.value = l.id;
+        opt.textContent = l.name;
+        leagueSelect.appendChild(opt);
+      });
+    }
+
+    function renderDirectoryTable() {
+      const tbody = document.getElementById('directoryTableBody');
+      if (!tbody) return;
+      const searchVal = (document.getElementById('directorySearch')?.value || '').trim().toLowerCase();
+      const leagueFilter = document.getElementById('directoryLeagueFilter')?.value || 'ALL';
+      const statusFilter = document.getElementById('directoryStatusFilter')?.value || 'ALL';
+
+      const rows = [];
+      DISTRICT_LEAGUES.forEach(league => {
+        if (leagueFilter !== 'ALL' && league.id !== leagueFilter) return;
+
+        league.towns.forEach(town => {
+          if (statusFilter !== 'ALL' && town.status !== statusFilter) return;
+
+          const schoolText = town.schools.join(', ');
+          const haystack = `${league.name} ${town.name} ${town.note} ${town.status} ${schoolText}`.toLowerCase();
+          if (searchVal && !haystack.includes(searchVal)) return;
+
+          const badgeClass =
+            town.status === 'Exclusive' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+            town.status === 'Shared' ? 'bg-amber-50 text-amber-700 border-amber-200' :
+            town.status === 'LL Overlap' ? 'bg-purple-50 text-purple-700 border-purple-200' :
+            'bg-pink-50 text-pink-700 border-pink-200';
+
+          rows.push(`
+            <tr class="hover:bg-slate-50/90 transition-colors">
+              <td class="py-3 px-4 font-bold text-navy-900 whitespace-nowrap">
+                <div class="flex items-center gap-2">
+                  <span style="background:${league.color};" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
+                  <span>${league.name}</span>
+                </div>
+              </td>
+              <td class="py-3 px-4">
+                <div class="font-semibold text-slate-800">${town.name}</div>
+                <div class="text-[11px] text-slate-500">${town.note}</div>
+              </td>
+              <td class="py-3 px-4 text-right font-extrabold text-navy-900 whitespace-nowrap">
+                ${town.pop.toLocaleString()}
+              </td>
+              <td class="py-3 px-4 whitespace-nowrap">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${badgeClass}">
+                  ${town.status}
+                </span>
+              </td>
+              <td class="py-3 px-4 text-slate-600 max-w-md">
+                ${schoolText}
+              </td>
+            </tr>
+          `);
+        });
+      });
+
+      if (rows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-8 px-4 text-center text-slate-500 font-medium">
+              No matching municipalities, overlaps, or feeder schools found for the active filter.
+            </td>
+          </tr>
+        `;
+      } else {
+        tbody.innerHTML = rows.join('');
+      }
+    }
+
+    function exportDistrictCSV() {
+      const headers = ['League', 'Municipality / Community', '2020 Census Population', 'Territory Classification', 'Governance Note', 'Feeder Elementary Schools / Regions'];
+      const csvRows = [headers.join(',')];
+
+      DISTRICT_LEAGUES.forEach(league => {
+        league.towns.forEach(town => {
+          const row = [
+            `"${league.name.replace(/"/g, '""')}"`,
+            `"${town.name.replace(/"/g, '""')}"`,
+            town.pop,
+            `"${town.status}"`,
+            `"${town.note.replace(/"/g, '""')}"`,
+            `"${town.schools.join('; ').replace(/"/g, '""')}"`
+          ];
+          csvRows.push(row.join(','));
+        });
+      });
+
+      const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'SNJ_Cal_Ripken_District_1_Boundaries_2020_Census.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('Exported SNJ_Cal_Ripken_District_1_Boundaries_2020_Census.csv');
+    }
+
+    function downloadStandaloneHTML() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'SNJ_District_1_Interactive_Map.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast('Downloaded SNJ_District_1_Interactive_Map.html — open it in Chrome/Safari for the full CARTO Voyager street map.');
+    }
+
+    function openExternalTabPreview() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    function showToast(message) {
+      const banner = document.getElementById('toastBanner');
+      const text = document.getElementById('toastText');
+      if (!banner || !text) return;
+      text.textContent = message;
+      banner.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        banner.classList.remove('translate-y-2', 'opacity-0');
+      });
+      setTimeout(() => {
+        banner.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => banner.classList.add('hidden'), 300);
+      }, 4500);
+    }
+
+    // =========================================================================
+    // 9. DASHBOARD BOOTSTRAPPER
+    // =========================================================================
+    let dashboardInitialized = false;
+    function initializeDashboard() {
+      if (dashboardInitialized) return;
+      dashboardInitialized = true;
+      initMap();
+      renderLeagueList();
+      renderDetailPanel();
+      initChart();
+      populateFilterDropdowns();
+      renderDirectoryTable();
+    }
+
+    window.addEventListener('DOMContentLoaded', initializeDashboard);
+    window.addEventListener('load', () => {
+      initializeDashboard();
+      if (map) map.invalidateSize(true);
+    });
+    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+      initializeDashboard();
+    }
+  </script>
+</body>
+</html>
